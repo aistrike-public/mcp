@@ -13,7 +13,7 @@ from aistrike_mcp.config import Settings
 
 
 class AiStrikeClient:
-    """Reads from AiStrike as the owner of the API key in `settings`."""
+    """Reads from AiStrike as the owner of the login or API key in `settings`."""
 
     def __init__(self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None) -> None:
         http = ApiTransport(settings, transport)

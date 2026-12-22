@@ -1,11 +1,17 @@
 import pytest
 
-from aistrike_mcp import Settings
+from aistrike_mcp import Login, Settings
 from aistrike_mcp.__main__ import main
 
 
 def set_environment(monkeypatch: pytest.MonkeyPatch, **settings: str) -> None:
-    for name in ("AISTRIKE_API_URL", "AISTRIKE_API_KEY", "AISTRIKE_TENANT"):
+    for name in (
+        "AISTRIKE_API_URL",
+        "AISTRIKE_USERNAME",
+        "AISTRIKE_PASSWORD",
+        "AISTRIKE_API_KEY",
+        "AISTRIKE_TENANT",
+    ):
         monkeypatch.delenv(name, raising=False)
     for name, value in settings.items():
         monkeypatch.setenv(name, value)
@@ -14,11 +20,35 @@ def set_environment(monkeypatch: pytest.MonkeyPatch, **settings: str) -> None:
 @pytest.mark.parametrize(
     "settings", [{}, {"AISTRIKE_API_URL": "https://api.example.com"}, {"AISTRIKE_API_KEY": "secret-key"}]
 )
-def test_the_command_needs_a_url_and_an_api_key(settings: dict[str, str], monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_command_needs_a_url_and_a_login_or_key(settings: dict[str, str], monkeypatch: pytest.MonkeyPatch) -> None:
     set_environment(monkeypatch, **settings)
 
-    with pytest.raises(SystemExit, match="Set AISTRIKE_API_URL and AISTRIKE_API_KEY"):
+    with pytest.raises(SystemExit, match="AISTRIKE_USERNAME and AISTRIKE_PASSWORD or AISTRIKE_API_KEY"):
         main()
+
+
+@pytest.mark.parametrize("name", ["AISTRIKE_USERNAME", "AISTRIKE_PASSWORD"])
+def test_the_command_rejects_half_a_login_even_with_a_key(name: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = {"AISTRIKE_API_URL": "https://api.example.com", "AISTRIKE_API_KEY": "secret-key", name: "secret-half"}
+    set_environment(monkeypatch, **settings)
+
+    with pytest.raises(SystemExit, match="Set both AISTRIKE_USERNAME and AISTRIKE_PASSWORD") as error:
+        main()
+    assert "secret" not in str(error.value)
+
+
+def test_the_environment_can_have_a_login_and_a_key() -> None:
+    environment = {
+        "AISTRIKE_API_URL": "https://api.example.com",
+        "AISTRIKE_USERNAME": "ana",
+        "AISTRIKE_PASSWORD": "secret password",
+        "AISTRIKE_API_KEY": "",
+    }
+    login = Login("ana", "secret password")
+
+    assert Settings.from_environment(environment) == Settings("https://api.example.com", login=login)
+    environment["AISTRIKE_API_KEY"] = "secret-key"
+    assert Settings.from_environment(environment) == Settings("https://api.example.com", "secret-key", login=login)
 
 
 @pytest.mark.parametrize(
@@ -55,5 +85,7 @@ def test_valid_urls(url: str) -> None:
     Settings(url, "secret-key")
 
 
-def test_the_settings_do_not_print_the_key() -> None:
-    assert "secret-key" not in repr(Settings("https://api.example.com", "secret-key"))
+def test_the_settings_do_not_print_secrets() -> None:
+    settings = Settings("https://api.example.com", "secret-key", login=Login("ana", "secret-password"))
+
+    assert "secret" not in repr(settings)

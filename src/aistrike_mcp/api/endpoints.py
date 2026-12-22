@@ -4,7 +4,9 @@ from enum import Enum
 
 
 class Endpoint(Enum):
-    """Every endpoint this server can call. All of them only read; the POST endpoints are searches."""
+    """Every endpoint this server can call. All but the login only read; their POST endpoints are searches."""
+
+    LOGIN = ("POST", "/auth/v1/login")
 
     SEARCH_ALERTS = ("POST", "/indexer/v1/search")
     COUNT_ALERTS = ("POST", "/indexer/v1/total")

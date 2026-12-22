@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 from collections.abc import Mapping
 from importlib.metadata import version
 from typing import Any
@@ -10,7 +11,7 @@ from urllib.parse import quote
 import httpx
 
 from aistrike_mcp.api.endpoints import Endpoint
-from aistrike_mcp.config import Settings
+from aistrike_mcp.config import Login, Settings
 from aistrike_mcp.errors import AiStrikeError
 from aistrike_mcp.models.common import Json
 
@@ -23,26 +24,35 @@ _MAX_REASON_CHARACTERS = 500
 
 _ERRORS = {
     400: "AiStrike could not process these arguments.",
-    401: "AiStrike rejected the API key: it is invalid or expired, or it covers several tenants and none is set.",
-    403: "AiStrike denied access: the API key may not read this data or this tenant.",
+    401: "AiStrike rejected the access token or API key: it is invalid or expired, or it covers several tenants and "
+    "none is set.",
+    403: "AiStrike denied access: this user may not read this data or this tenant.",
     404: "AiStrike has no such endpoint. Check the API URL.",
     429: "AiStrike is limiting requests. Try again later.",
 }
 _EXPLAINED_STATUSES = (400, 404)
+_LOGIN_REJECTED = (
+    "AiStrike rejected the username and password. Correct them, then restart the server. An account that signs in "
+    "through SSO needs an API key instead."
+)
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class ApiTransport:
-    """Calls the endpoints with an API key, which it sends as a bearer token."""
+    """Calls the endpoints with a bearer token: one that it gets for the login, or else the API key."""
 
     def __init__(self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self._base_url = settings.api_url
         self._headers = {
             "Accept": "application/json",
-            "Authorization": f"Bearer {settings.api_key}",
             "User-Agent": _USER_AGENT,
         }
-        if settings.tenant is not None:
-            self._headers["X-Requested-Tenant"] = settings.tenant
+        self._tenant = settings.tenant
+        self._login = settings.login
+        self._api_key = settings.api_key
+        self._access_token: str | None = None
+        self._token_lock = asyncio.Lock()
         self._transport = transport
 
     async def call(
@@ -62,30 +72,66 @@ class ApiTransport:
         """
         method, template = endpoint.value
         url = template.format_map({name: _path_segment(value) for name, value in (path or {}).items()})
+        token = await self._get_token()
+        status, content = await self._send(method, url, token=token, params=params, body=body)
+        if status == 401 and (new_token := await self._get_token(rejected=token)) != token:
+            status, content = await self._send(method, url, token=new_token, params=params, body=body)
+        if not httpx.codes.is_success(status):
+            raise _failure(status, content, errors or {}, explains_errors)
+        return _parse(content)
+
+    async def _get_token(self, rejected: str | None = None) -> str:
+        """The token for a request. `rejected` is one that just failed, which a new login replaces."""
+        async with self._token_lock:  # Requests that run at the same time share 1 login.
+            if self._login and self._access_token in (None, rejected):
+                self._access_token = await self._log_in(self._login)
+                if self._access_token is None:
+                    self._login = None  # AiStrike locks an account after 5 failures, so never send the password again.
+                    if self._api_key:
+                        _LOGGER.warning("AiStrike rejected the username and password, so using the API key.")
+            token = self._access_token or self._api_key
+            if token is None:
+                raise AiStrikeError(_LOGIN_REJECTED)
+            return token
+
+    async def _log_in(self, login: Login) -> str | None:
+        """Exchange the login for an access token. `None` means that AiStrike rejected it."""
+        method, url = Endpoint.LOGIN.value
+        status, content = await self._send(method, url, body={"userName": login.username, "password": login.password})
+        if status in (400, 401):
+            return None
+        if not httpx.codes.is_success(status):
+            raise _failure(status, content, {}, explains_errors=False)
+        token = expect(_parse(content), dict).get("accessToken")
+        if not token:
+            raise unexpected_response()
+        return expect(token, str)
+
+    async def _send(
+        self, method: str, url: str, *, token: str | None = None, params: Params | None = None, body: Json | None = None
+    ) -> tuple[int, bytes]:
+        """Send 1 request, and return its status and content."""
+        headers = dict(self._headers)
+        if token is not None:
+            headers["Authorization"] = f"Bearer {token}"
+            if self._tenant is not None:
+                headers["X-Requested-Tenant"] = self._tenant
         try:
             async with (
                 asyncio.timeout(_REQUEST_SECONDS),
                 httpx.AsyncClient(
                     base_url=self._base_url,
-                    headers=self._headers,
+                    headers=headers,
                     timeout=_REQUEST_SECONDS,
-                    trust_env=httpx.URL(self._base_url).scheme == "https",  # Over http, a proxy could read the key.
-                    follow_redirects=False,  # A redirect could send the API key to another host.
+                    trust_env=httpx.URL(self._base_url).scheme == "https",  # Over http, a proxy could read secrets.
+                    follow_redirects=False,  # A redirect could send secrets to another host.
                     transport=self._transport,
                 ) as http,
                 http.stream(method, url, params=params, json=body) as response,
             ):
-                if not response.is_success:
-                    raise await _failure(response, errors or {}, explains_errors)
-                content = await _read(response)
+                return response.status_code, await _read(response)
         except (httpx.HTTPError, TimeoutError) as error:
             raise AiStrikeError(f"Could not reach AiStrike ({type(error).__name__}).") from error
-        if not content:
-            return None
-        try:
-            return json.loads(content)
-        except ValueError:
-            raise unexpected_response() from None
 
 
 def unexpected_response() -> AiStrikeError:
@@ -98,16 +144,25 @@ def expect[T](value: object, expected: type[T]) -> T:
     return value
 
 
-async def _failure(response: httpx.Response, errors: Mapping[int, str], explains_errors: bool) -> AiStrikeError:
-    if explains_errors and response.status_code in _EXPLAINED_STATUSES:
+def _parse(content: bytes) -> Any:
+    if not content:
+        return None
+    try:
+        return json.loads(content)
+    except ValueError:
+        raise unexpected_response() from None
+
+
+def _failure(status: int, content: bytes, errors: Mapping[int, str], explains_errors: bool) -> AiStrikeError:
+    if explains_errors and status in _EXPLAINED_STATUSES:
         try:
-            reason = json.loads(await _read(response)).get("message")
+            reason = json.loads(content).get("message")
         except ValueError, AttributeError:
             reason = None
         if isinstance(reason, str) and reason:
             return AiStrikeError(f"AiStrike refused the request: {reason[:_MAX_REASON_CHARACTERS]}")
-    message = {**_ERRORS, **errors}.get(response.status_code)
-    return AiStrikeError(message or f"AiStrike answered with HTTP {response.status_code}.")
+    message = {**_ERRORS, **errors}.get(status)
+    return AiStrikeError(message or f"AiStrike answered with HTTP {status}.")
 
 
 async def _read(response: httpx.Response) -> bytes:

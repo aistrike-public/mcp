@@ -3,7 +3,7 @@
 A [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server that gives AI clients
 read-only access to your AiStrike alerts, composite alerts, investigations, and knowledge base, and to the
 data in the security products connected to AiStrike. It runs on your machine, over stdio, and calls the AiStrike API
-with your API key.
+with your AiStrike login or API key.
 
 ## Usage
 
@@ -23,7 +23,8 @@ Claude Code, Claude Desktop, Gemini CLI, GitHub Copilot, and other clients that 
       "args": ["--from", "git+https://github.com/aistrike-public/mcp", "aistrike-mcp"],
       "env": {
         "AISTRIKE_API_URL": "https://api.acme.aistrike.com",
-        "AISTRIKE_API_KEY": "your-api-key",
+        "AISTRIKE_USERNAME": "ana@example.com",
+        "AISTRIKE_PASSWORD": "your-password",
         "AISTRIKE_TENANT": "your-tenant"
       }
     }
@@ -40,14 +41,16 @@ args = ["--from", "git+https://github.com/aistrike-public/mcp", "aistrike-mcp"]
 
 [mcp_servers.AiStrike.env]
 AISTRIKE_API_URL = "https://api.acme.aistrike.com"
-AISTRIKE_API_KEY = "your-api-key"
+AISTRIKE_USERNAME = "ana@example.com"
+AISTRIKE_PASSWORD = "your-password"
 AISTRIKE_TENANT = "your-tenant"
 ```
 
 Before you save the file:
 
-- Replace the 3 example values with your own, or remove `AISTRIKE_TENANT` if you don't need it. The server starts even
+- Replace the example values with your own, or remove `AISTRIKE_TENANT` if you don't need it. The server starts even
   with the example values, so a connected server doesn't mean that your settings are right.
+- If you sign in to AiStrike through SSO, use an API key: set `AISTRIKE_API_KEY` in place of the username and password.
 - If the file already has other servers, add only the `AiStrike` entry, next to them.
 - In JSON, write each setting as `"NAME": "value"`, with a comma between settings. A line like `NAME=value` makes the
   whole file invalid, and your client can then stop loading all of its servers.
@@ -57,16 +60,25 @@ your settings.
 
 If the client can't find `uvx`, use its full path as the command. `which uvx` shows it, or `where uvx` on Windows.
 
-**The file holds your API key in plain text.** Use the configuration file of your own user account, let only that account
-read it, and never commit it to a repository.
+**The file holds your password or API key in plain text.** Use the configuration file of your own user account, let only
+that account read it, and never commit it to a repository.
 
 ### Settings
 
-| Variable           | Required | Value                                                                               |
-|--------------------|----------|-------------------------------------------------------------------------------------|
-| `AISTRIKE_API_URL` | Yes      | The address of your AiStrike web app, with `api.` before the host name              |
-| `AISTRIKE_API_KEY` | Yes      | Your AiStrike API key, without the word `Bearer`                                    |
-| `AISTRIKE_TENANT`  | No       | The tenant to read. Required when your API key has access to more than 1            |
+| Variable            | Required                       | Value                                                                  |
+|---------------------|--------------------------------|------------------------------------------------------------------------|
+| `AISTRIKE_API_URL`  | Yes                            | The address of your AiStrike web app, with `api.` before the host name |
+| `AISTRIKE_USERNAME` | Yes, unless you set an API key | Your AiStrike username                                                 |
+| `AISTRIKE_PASSWORD` | Yes, unless you set an API key | Your AiStrike password                                                 |
+| `AISTRIKE_API_KEY`  | Yes, unless you set a login    | Your AiStrike API key, without the word `Bearer`                       |
+| `AISTRIKE_TENANT`   | No                             | The tenant to read. Required when you have access to more than 1       |
+
+With a username and password, the server logs in for you, and logs in again when its access token stops working. If you
+also set an API key, the server uses it only when AiStrike rejects the login. The key can belong to another user, with
+other permissions.
+
+AiStrike locks an account after 5 failed logins. The server never sends a rejected password again, but each restart is a
+new attempt, so correct the password before you restart.
 
 Set `AISTRIKE_TENANT` to `All` to search the alerts of all your tenants. Evidence, threat intelligence, and
 the knowledge base need a single tenant: with `All`, AiStrike looks in only one of them.
@@ -178,10 +190,10 @@ this tool as read-only, so that a client that asks before such tools asks you fi
 - **Read-only.** The server can call only the API endpoints listed in
   [`endpoints.py`](src/aistrike_mcp/api/endpoints.py). None of them changes your data. AiStrike
   stores the answer to a threat intelligence lookup, to use it again.
-- **Your permissions apply.** AiStrike checks each request against your API key and tenant.
-- **The API key stays between you and AiStrike.** The server takes it only from the environment, sends
-  it only over HTTPS (or to your own machine), doesn't follow redirects, and leaves it out of logs and
-  error messages.
+- **Your permissions apply.** AiStrike checks each request against your user and tenant.
+- **Your password and API key stay between you and AiStrike.** The server takes them only from the environment, sends
+  them only over HTTPS (or to your own machine), doesn't follow redirects, and leaves them out of logs and
+  error messages. The password goes only to the login endpoint.
 - **Input is checked before it is sent.** IDs are encoded, so they can't change which endpoint is called,
   and field names can contain only letters, digits, underscores, and dots.
 - **Alerts can contain text from attackers**, such as an email subject written to mislead an AI. The
