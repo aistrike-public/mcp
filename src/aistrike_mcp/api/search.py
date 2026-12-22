@@ -80,9 +80,10 @@ async def list_values(
     if contains:
         params["searchtext"] = contains
     rows = expect(await http.call(endpoint, params=params, errors=errors), list)
+    values = [expect(row, dict).get("filters") for row in rows]
     return {
-        "values": [str(expect(row, dict).get("filters")) for row in rows],
-        "next_offset": page.next_offset(len(rows)),
+        "values": [str(value) for value in values if value is not None],
+        "next_offset": page.next_offset(len(rows)),  # The offset counts the rows without a value too.
     }
 
 

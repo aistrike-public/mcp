@@ -71,3 +71,13 @@ def test_list_filter_values_rejects_reserved_names(field: str) -> None:
 
     assert result.is_error
     assert "Alerts have no field" in text(result)
+
+
+@pytest.mark.parametrize("alert_type", ["alert", "composite_alert"])
+def test_list_filter_values_leaves_out_missing_values_but_counts_them(alert_type: str) -> None:
+    rows = [{"filters": None}, {"filters": "a"}, {}, {"filters": 0}]
+    arguments = {"field": "name", "alert_type": alert_type, "limit": 4}
+
+    result = output(call(lambda _: httpx.Response(200, json=rows), "list_filter_values", **arguments))
+
+    assert result == {"values": ["a", "0"], "next_offset": 4}
