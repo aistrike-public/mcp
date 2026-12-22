@@ -119,6 +119,13 @@ uv run ruff format --check
 uv run mypy
 ```
 
+[pre-commit](https://pre-commit.com) runs the lint, format, and type checks before each commit. Set
+it up once per clone:
+
+```bash
+pre-commit install
+```
+
 ## License
 
 [MIT](LICENSE)
