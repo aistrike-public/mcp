@@ -68,6 +68,20 @@ def test_search_alerts_sends_the_filters_and_the_callers_identity() -> None:
     ]
 
 
+def test_a_window_of_0_hours_is_empty() -> None:
+    bodies: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(request.content))
+        return httpx.Response(200, json=[])
+
+    api = AiStrikeClient("https://api.example.com", "secret-token", None, httpx.MockTransport(handler))
+    asyncio.run(api.search_alerts(hours=0))
+
+    [body] = bodies
+    assert body["starttime"] == body["endtime"]
+
+
 def test_get_alert_returns_the_alert() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)

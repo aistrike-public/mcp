@@ -85,7 +85,7 @@ class AiStrikeClient:
         body = {
             "classification": "alerts",
             "parameters": filters,
-            "starttime": now - hours * 3_600_000 if hours else 0,
+            "starttime": now - hours * 3_600_000 if hours is not None else 0,
             "endtime": now,
             "limit": limit,
         }
