@@ -66,6 +66,9 @@ def test_the_environment_can_have_a_login_and_a_key() -> None:
         ("AISTRIKE_API_KEY", '"secret-key"', "key alone"),
         ("AISTRIKE_API_KEY", "secret-key\r\nX-Other: 1", "key alone"),
         ("AISTRIKE_TENANT", " ", "printable ASCII"),
+        # AiStrike would search every tenant of the user.
+        ("AISTRIKE_TENANT", "All", "name of 1 tenant"),
+        ("AISTRIKE_TENANT", " all ", "name of 1 tenant"),
         ("AISTRIKE_TENANT", "acme\r\nX-Other: 1", "printable ASCII"),
     ],
 )

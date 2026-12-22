@@ -109,13 +109,10 @@ class AlertsApi:
         )
 
     async def get(self, alert_id: str) -> Json:
-        # IDs can repeat across tenants, so ask for 2 to tell a unique match from an ambiguous one.
-        query = _query([compare("alert_id", "equals", alert_id)], window=all_time(), page=Page(limit=2, offset=0))
+        query = _query([compare("alert_id", "equals", alert_id)], window=all_time(), page=Page(limit=1, offset=0))
         alerts = expect(await self._http.call(Endpoint.SEARCH_ALERTS, body=query), list)
         if not alerts:
             raise AiStrikeError(f"No alert has the ID {alert_id}.")
-        if len(alerts) > 1:
-            raise AiStrikeError(f"More than 1 alert has the ID {alert_id}. Set a tenant to choose between them.")
         return expect(alerts[0], dict)
 
     async def get_raw(self, alert_id: str) -> RawAlert:

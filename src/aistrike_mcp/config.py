@@ -37,6 +37,8 @@ class Settings:
             self.tenant.strip() and self.tenant.isascii() and self.tenant.isprintable()
         ):
             raise ValueError("The AiStrike tenant must be a name in printable ASCII characters")
+        if self.tenant is not None and self.tenant.strip().lower() == "all":  # AiStrike would search every tenant.
+            raise ValueError("Set AISTRIKE_TENANT to the name of 1 tenant: the server reads 1 tenant at a time")
 
     @classmethod
     def from_environment(cls, environment: Mapping[str, str]) -> Self:

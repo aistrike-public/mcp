@@ -215,21 +215,18 @@ def test_get_alert_returns_the_alert() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.path == "/indexer/v1/search"
         body = json.loads(request.content)
-        assert body["starttime"] == 0
+        assert (body["starttime"], body["limit"]) == (0, 1)
         assert body["parameters"] == [{"columnName": "alert_id", "searchExpression": "eq", "searchValue": "1"}]
         return httpx.Response(200, json=[{"alert_id": "1"}])
 
     assert output(call(handler, "get_alert", alert_id="1")) == {"alert_id": "1"}
 
 
-@pytest.mark.parametrize(
-    ("alerts", "message"), [([], "No alert has the ID 1"), ([{}, {}], "More than 1 alert has the ID 1")]
-)
-def test_get_alert_needs_exactly_1_match(alerts: list[Any], message: str) -> None:
-    result = call(lambda _: httpx.Response(200, json=alerts), "get_alert", alert_id="1")
+def test_get_alert_reports_a_missing_alert() -> None:
+    result = call(lambda _: httpx.Response(200, json=[]), "get_alert", alert_id="1")
 
     assert result.is_error
-    assert message in text(result)
+    assert "No alert has the ID 1" in text(result)
 
 
 def test_get_raw_alert_returns_the_payload_without_internal_ids() -> None:

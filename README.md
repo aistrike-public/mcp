@@ -80,8 +80,7 @@ other permissions.
 AiStrike locks an account after 5 failed logins. The server never sends a rejected password again, but each restart is a
 new attempt, so correct the password before you restart.
 
-Set `AISTRIKE_TENANT` to `All` to search the alerts of all your tenants. Evidence, threat intelligence, and
-the knowledge base need a single tenant: with `All`, AiStrike looks in only one of them.
+The server reads 1 tenant at a time. To read another one, change `AISTRIKE_TENANT` and restart the server.
 
 For example, if you open AiStrike at `https://acme.aistrike.com`, the API URL is
 `https://api.acme.aistrike.com`.
