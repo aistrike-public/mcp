@@ -87,13 +87,19 @@ class CompositeAlertsApi:
 
     async def get(self, composite_alert_id: str, page: Page) -> CompositeAlert:
         """Get a composite alert, and a page of the alerts in it."""
+        # Ask for 2 to tell a unique match from an ambiguous one, in case the ID repeats across tenants.
         found, _ = await self._search(
-            [compare("uniqueid", "equals", composite_alert_id)], window=all_time(), page=Page(limit=1, offset=0)
+            [compare("uniqueid", "equals", composite_alert_id)], window=all_time(), page=Page(limit=2, offset=0)
         )
         if not found:
             raise AiStrikeError(
                 f"No composite alert has the composite_alert_id {composite_alert_id}. "
                 "If this is its number, find it with the text of search_composite_alerts."
+            )
+        if len(found) > 1:
+            raise AiStrikeError(
+                f"More than 1 composite alert has the composite_alert_id {composite_alert_id}. "
+                "Set a tenant to choose between them."
             )
         composite = found[0]
         members = await self._http.call(

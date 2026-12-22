@@ -140,6 +140,7 @@ def test_get_composite_alert_returns_it_with_its_alerts(offset: int, next_offset
     )
 
     assert bodies[0]["starttime"] == 0
+    assert bodies[0]["limit"] == 2  # Enough to notice that another tenant has the same ID.
     assert bodies[0]["parameters"] == [{"columnName": "uniqueid", "searchExpression": "eq", "searchValue": "c-1"}]
     assert result == {
         "composite_alert": SUMMARY,
@@ -153,3 +154,15 @@ def test_get_composite_alert_reports_a_missing_one() -> None:
 
     assert result.is_error
     assert "No composite alert has the composite_alert_id 7" in text(result)
+
+
+def test_get_composite_alert_never_guesses_between_tenants() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/composite-alerts/v1/search"  # It must not get the alerts of either one.
+        found = [{**COMPOSITE, "tenant": "acme"}, {**COMPOSITE, "id": 8, "tenant": "other"}]
+        return httpx.Response(200, json={"response": found, "count": 2})
+
+    result = call(handler, "get_composite_alert", composite_alert_id="c-1")
+
+    assert result.is_error
+    assert "More than 1 composite alert has the composite_alert_id c-1. Set a tenant" in text(result)
