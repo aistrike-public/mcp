@@ -114,3 +114,27 @@ def test_get_evidence_reports_missing_evidence() -> None:
 
     assert result.is_error
     assert "no evidence with the ID call" in text(result)
+
+
+@pytest.mark.parametrize(
+    ("tool", "data"),
+    [
+        ("get_investigation_steps", {"investigationId": 1}),
+        ("get_investigation_steps", {"totalCount": "2"}),
+        ("get_investigation_steps", {"steps": [{"evidence_references": "text"}]}),
+        ("get_investigation_steps", {"steps": [{"evidence_references": ["text"]}]}),
+        ("get_investigation_steps", {"steps": [{"evidence_references": [{"evidences": ["text"]}]}]}),
+        ("list_evidence", {"evidences": ["text"]}),
+        ("list_evidence", {"evidences": [], "totalCount": "2"}),
+        ("get_evidence", {"response": [1], "display_name": 1}),
+        ("get_evidence", {"response": [1], "purpose": ["a"]}),
+        ("get_evidence", {"response": [1], "status": 200}),
+    ],
+)
+def test_investigation_tools_report_an_unexpected_type(tool: str, data: dict[str, Any]) -> None:
+    arguments = EVIDENCE_IDS if tool == "get_evidence" else {"alert_id": "1", "investigation_id": "inv"}
+
+    result = call(analytics_api(data), tool, **arguments)
+
+    assert result.is_error
+    assert "unexpected response" in text(result)

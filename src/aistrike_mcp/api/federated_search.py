@@ -3,7 +3,7 @@
 from typing import Any
 
 from aistrike_mcp.api.endpoints import Endpoint
-from aistrike_mcp.api.transport import ApiTransport, expect
+from aistrike_mcp.api.transport import ApiTransport, expect, expect_objects, expect_optional
 from aistrike_mcp.errors import AiStrikeError
 from aistrike_mcp.models.common import Json, TimeWindow
 from aistrike_mcp.models.federated_search import (
@@ -71,14 +71,14 @@ class FederatedSearchApi:
         result = expect(await self._http.call(Endpoint.FEDERATED_SEARCH, body=body, explains_errors=True), dict)
         if "queryId" in result:  # HTTP 202, from a deployment that has the query queue turned on.
             raise AiStrikeError("AiStrike put the search in a queue, which this server can't read from.")
-        warnings = [str(warning) for warning in result.get("warnings") or []]
+        warnings = [str(warning) for warning in expect(result.get("warnings") or [], list)]
         if result.get("coverageStatus") == "none":  # An empty result would look as if nothing matched.
             raise AiStrikeError(f"No data source ran the query. {' '.join(warnings)}")
         return {
-            "coverage": result.get("coverageStatus") or "unknown",
+            "coverage": expect(result.get("coverageStatus") or "unknown", str),
             "rows": [_without_nulls(expect(row, dict)) for row in expect(result.get("rows"), list)],
-            "next_cursor": result.get("nextCursor"),
-            "sources": [_status(expect(store, dict)) for store in result.get("stores") or []],
+            "next_cursor": expect_optional(result.get("nextCursor"), str),
+            "sources": [_status(store) for store in expect_objects(result.get("stores"))],
             "warnings": warnings,
         }
 
@@ -92,7 +92,7 @@ class FederatedSearchApi:
             (store, source)
             for store in stores
             if expect(store, dict).get("enabled") and store.get("slug")
-            for source in store.get("datasources") or []
+            for source in expect_objects(store.get("datasources"))
             if source.get("enabled") is not False and source.get("slug")
         ]
 
@@ -109,31 +109,34 @@ def _describe(store: Json, source: Json) -> DataSource:
     # Only what a query needs. The settings of a connection stay out.
     return {
         "name": _name(store, source),
-        "label": source.get("name") or source["slug"],
-        "store": store.get("name") or store["slug"],
-        "store_type": store.get("type") or "unknown",
-        "ocsf_class": source.get("ocsfClassUid"),
-        "telemetry": source.get("features") or [],
+        "label": expect(source.get("name") or source["slug"], str),
+        "store": expect(store.get("name") or store["slug"], str),
+        "store_type": expect(store.get("type") or "unknown", str),
+        "ocsf_class": expect_optional(source.get("ocsfClassUid"), int),
+        "telemetry": [expect(feature, str) for feature in expect(source.get("features") or [], list)],
         "has_time": bool(source.get("timeField") or store.get("timeField")),
     }
 
 
 def _describe_field(field: Json) -> DataSourceField:
-    described: DataSourceField = {"name": expect(field.get("name"), str), "type": field.get("type") or "unknown"}
+    described: DataSourceField = {
+        "name": expect(field.get("name"), str),
+        "type": expect(field.get("type") or "unknown", str),
+    }
     if field.get("description"):
-        described["description"] = field["description"]
+        described["description"] = expect(field["description"], str)
     return described
 
 
 def _status(store: Json) -> SourceStatus:
     status: SourceStatus = {
-        "source": store.get("datasourceName"),
-        "store": store.get("name"),
-        "status": store.get("status") or "unknown",
-        "row_count": store.get("rowCount"),
+        "source": expect_optional(store.get("datasourceName"), str),
+        "store": expect_optional(store.get("name"), str),
+        "status": expect(store.get("status") or "unknown", str),
+        "row_count": expect_optional(store.get("rowCount"), int),
     }
     if store.get("error"):
-        status["error"] = store["error"]
+        status["error"] = expect(store["error"], str)
     return status
 
 

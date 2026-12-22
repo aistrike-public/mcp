@@ -4,7 +4,7 @@ import re
 from ipaddress import IPv4Address
 
 from aistrike_mcp.api.endpoints import Endpoint
-from aistrike_mcp.api.transport import ApiTransport, Params, expect
+from aistrike_mcp.api.transport import ApiTransport, Params, expect, expect_optional
 from aistrike_mcp.errors import AiStrikeError
 from aistrike_mcp.models.common import AlertType, Json
 from aistrike_mcp.models.threat_intelligence import ArtifactType, SourceReport, ThreatIntelligence
@@ -33,13 +33,10 @@ class ThreatIntelligenceApi:
         without_data: list[str] = []
         for answer in answers:
             source = expect(expect(answer, dict).get("integration"), str)
-            details = {
-                name: value
-                for name, value in (answer.get("extractedfeatures") or {}).items()
-                if name not in _ARTIFACT_FIELDS
-            }
+            features = expect_optional(answer.get("extractedfeatures"), dict) or {}
+            details = {name: value for name, value in features.items() if name not in _ARTIFACT_FIELDS}
             if details:
-                reports.append(_report(source, details, answer.get("normalized") or {}))
+                reports.append(_report(source, details, expect_optional(answer.get("normalized"), dict) or {}))
             else:
                 without_data.append(source)
         return {
@@ -74,8 +71,8 @@ def _type_of(artifact: str) -> ArtifactType:
 def _report(source: str, details: Json, normalized: Json) -> SourceReport:
     return {
         "source": source,
-        "verdict": normalized.get("verdict"),
-        "score": normalized.get("score"),
-        "summary": normalized.get("summary"),
+        "verdict": expect_optional(normalized.get("verdict"), str),
+        "score": expect_optional(normalized.get("score"), (int, float)),
+        "summary": expect_optional(normalized.get("summary"), str),
         "details": details,
     }

@@ -91,3 +91,22 @@ def test_get_threat_intelligence_rejects_an_id_that_could_add_parameters(alert_i
 
     assert result.is_error
     assert "not a valid alert ID" in text(result)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"extractedfeatures": ["a"]},
+        {"extractedfeatures": {"a": 1}, "normalized": "malicious"},
+        {"extractedfeatures": {"a": 1}, "normalized": {"verdict": 1}},
+        {"extractedfeatures": {"a": 1}, "normalized": {"score": "high"}},
+        {"extractedfeatures": {"a": 1}, "normalized": {"summary": ["a"]}},
+    ],
+)
+def test_get_threat_intelligence_reports_an_unexpected_type(answer: dict[str, Any]) -> None:
+    response = httpx.Response(200, json=[{"integration": "example-edr", **answer}])
+
+    result = call(lambda _: response, "get_threat_intelligence", alert_id="1", artifact="203.0.113.7")
+
+    assert result.is_error
+    assert "unexpected response" in text(result)

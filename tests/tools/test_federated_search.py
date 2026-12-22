@@ -189,3 +189,41 @@ def test_external_sources_are_never_searched(tool: str, arguments: dict[str, str
 
     assert result.is_error
     assert "lookup.ip sends data to outside services" in text(result)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"nextCursor": 2},
+        {"stores": ["text"]},
+        {"stores": [{"datasourceName": 1}]},
+        {"stores": [{"rowCount": "many"}]},
+        {"stores": [{"error": {"code": 1}}]},
+    ],
+)
+def test_search_data_sources_reports_an_unexpected_type(change: dict[str, Any]) -> None:
+    api = search_api({"coverageStatus": "ok", "rows": [], **change})
+
+    result = call(api, "search_data_sources", query="from edr.events *")
+
+    assert result.is_error
+    assert "unexpected response" in text(result)
+
+
+@pytest.mark.parametrize(
+    "sources",
+    [
+        ["text"],
+        [{"id": "1", "slug": "events", "ocsfClassUid": "process"}],
+        [{"id": "1", "slug": "events", "features": "process"}],
+        [{"id": "1", "slug": "events", "features": [1]}],
+        [{"id": "1", "slug": "events", "name": 1}],
+    ],
+)
+def test_list_data_sources_reports_an_unexpected_type(sources: list[Any]) -> None:
+    stores = [{**STORES[0], "datasources": sources}]
+
+    result = call(lambda _: httpx.Response(200, json=stores), "list_data_sources")
+
+    assert result.is_error
+    assert "unexpected response" in text(result)

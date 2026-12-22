@@ -125,3 +125,28 @@ def test_search_knowledge_checks_its_arguments_before_any_request(arguments: dic
 
     assert result.is_error
     assert message in text(result)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"score": "high"},
+        {"deterministicMatches": ["text"]},
+        {"basis": "text"},
+        {"basis": [{"documentTitle": "Network guide", "locator": "page 2", "excerpt": 1}]},
+    ],
+)
+def test_search_knowledge_reports_an_unexpected_type(change: dict[str, Any]) -> None:
+    response = httpx.Response(200, json={"embeddingSearch": "ok", "results": [{**RESULT, **change}]})
+
+    result = call(lambda _: response, "search_knowledge", question="phishing")
+
+    assert result.is_error
+    assert "unexpected response" in text(result)
+
+
+def test_list_knowledge_reports_an_unexpected_cursor() -> None:
+    result = call(lambda _: httpx.Response(200, json={"items": [], "nextCursor": 2}), "list_knowledge")
+
+    assert result.is_error
+    assert "unexpected response" in text(result)

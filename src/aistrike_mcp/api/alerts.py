@@ -15,7 +15,7 @@ from aistrike_mcp.api.search import (
     search_page,
     search_query,
 )
-from aistrike_mcp.api.transport import ApiTransport, expect
+from aistrike_mcp.api.transport import ApiTransport, expect, expect_optional
 from aistrike_mcp.errors import AiStrikeError
 from aistrike_mcp.models.alerts import AlertPage, FieldFilter, RawAlert
 from aistrike_mcp.models.common import Json, Page, TimeWindow
@@ -125,8 +125,8 @@ class AlertsApi:
         raw = expect(raw, dict)
         return {
             "alert_id": alert_id,
-            "vendor": raw.get("vendor"),
-            "product": raw.get("product"),
+            "vendor": expect_optional(raw.get("vendor"), str),
+            "product": expect_optional(raw.get("product"), str),
             "payload": expect(raw.get("json"), dict),
         }
 

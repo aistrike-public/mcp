@@ -138,10 +138,19 @@ def unexpected_response() -> AiStrikeError:
     return AiStrikeError("AiStrike sent an unexpected response. Check the API URL.")
 
 
-def expect[T](value: object, expected: type[T]) -> T:
+def expect[T](value: object, expected: type[T] | tuple[type[T], ...]) -> T:
     if not isinstance(value, expected):
         raise unexpected_response()
     return value
+
+
+def expect_optional[T](value: object, expected: type[T] | tuple[type[T], ...]) -> T | None:
+    return None if value is None else expect(value, expected)
+
+
+def expect_objects(value: object) -> list[Json]:
+    """The objects in a list, which can be missing."""
+    return [expect(item, dict) for item in expect(value or [], list)]
 
 
 def _parse(content: bytes) -> Any:
