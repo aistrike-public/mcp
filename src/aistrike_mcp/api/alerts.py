@@ -41,7 +41,9 @@ _SUMMARY_TIMES = ("alert_starttime", "alert_updatedtime")
 
 # The API answers an unknown field with these statuses.
 _FILTER_ERRORS = {400: "AiStrike could not process these arguments. Check the name and type of a field with get_alert."}
-_VALUES_ERRORS = {500: "AiStrike could not list the values of this field. Check its name with get_alert."}
+_VALUES_ERRORS = dict.fromkeys(
+    (400, 500), "AiStrike could not list the values of this field. Check its name with get_alert."
+)
 # Reserved SQL words. No alert has a field with one of these names, so they are refused before a request is sent.
 _RESERVED_NAMES = {
     "current_catalog",

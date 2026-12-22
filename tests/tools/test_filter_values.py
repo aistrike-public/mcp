@@ -41,8 +41,9 @@ def test_list_filter_values_takes_only_names() -> None:
     assert call(no_call, "list_filter_values", field="hostname; x").is_error
 
 
-def test_list_filter_values_reports_an_unknown_field_without_internal_detail() -> None:
-    result = call(lambda _: httpx.Response(500, text="internal detail"), "list_filter_values", field="nonsense")
+@pytest.mark.parametrize("status", [400, 500])
+def test_list_filter_values_reports_an_unknown_field_without_internal_detail(status: int) -> None:
+    result = call(lambda _: httpx.Response(status, text="internal detail"), "list_filter_values", field="nonsense")
 
     assert result.is_error
     assert "Check its name with get_alert" in text(result)
