@@ -9,7 +9,7 @@ requires-python = ">=3.14"
 dependencies = ["httpx>=0.29", "mcp>=2.4,<3"]
 
 [project.scripts]
-aistrike-mcp = "aistrike_mcp.server:main"
+aistrike-mcp = "aistrike_mcp.__main__:main"
 
 [dependency-groups]
 dev = ["mypy", "pytest", "ruff"]
@@ -35,7 +35,9 @@ extend-select = ["BLE", "ASYNC"]
 strict = true
 warn_unreachable = true
 files = ["src", "tests"]
+mypy_path = "tests"
 
 [tool.pytest.ini_options]
 addopts = ["--strict-config", "--strict-markers"]
 testpaths = ["tests"]
+pythonpath = ["tests"]
