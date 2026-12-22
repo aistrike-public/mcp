@@ -3,6 +3,7 @@
 import asyncio
 import json
 from collections.abc import Mapping
+from importlib.metadata import version
 from typing import Any
 from urllib.parse import quote
 
@@ -16,6 +17,7 @@ from aistrike_mcp.models.common import Json
 type Params = dict[str, str | int]
 
 MAX_RESPONSE_BYTES = 10 * 1024 * 1024
+_USER_AGENT = f"aistrike-mcp/{version('aistrike-mcp')}"  # Tells AiStrike which requests come from this server.
 _REQUEST_SECONDS = 90  # For the whole request. The httpx timeout only limits the wait for each chunk.
 _MAX_REASON_CHARACTERS = 500
 
@@ -34,7 +36,11 @@ class ApiTransport:
 
     def __init__(self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self._base_url = settings.api_url
-        self._headers = {"Accept": "application/json", "Authorization": f"Bearer {settings.api_key}"}
+        self._headers = {
+            "Accept": "application/json",
+            "Authorization": f"Bearer {settings.api_key}",
+            "User-Agent": _USER_AGENT,
+        }
         if settings.tenant is not None:
             self._headers["X-Requested-Tenant"] = settings.tenant
         self._transport = transport

@@ -1,9 +1,10 @@
 import asyncio
+from importlib.metadata import version
 from typing import Any
 
 import httpx
 import pytest
-from support import call, text
+from support import call, output, text
 
 from aistrike_mcp import Settings
 from aistrike_mcp.api.endpoints import Endpoint
@@ -51,6 +52,18 @@ def test_a_response_that_is_too_large_is_a_tool_error(monkeypatch: pytest.Monkey
 
     assert result.is_error
     assert "too large" in text(result)
+
+
+def test_requests_say_that_they_come_from_this_server() -> None:
+    agents: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        agents.append(request.headers["User-Agent"])
+        return httpx.Response(200, json=[{"alert_id": "1"}])
+
+    output(call(handler, "get_alert", alert_id="1"))
+
+    assert agents == [f"aistrike-mcp/{version('aistrike-mcp')}"]
 
 
 @pytest.mark.parametrize(("url", "uses_proxy"), [("http://localhost:8080", False), ("HTTPS://api.example.com", True)])
