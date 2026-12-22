@@ -50,7 +50,9 @@ class InvestigationsApi:
         }
 
     async def get_evidence(self, investigation_id: str, evidence_call_id: str, page: Page) -> Evidence:
-        params = _params(page, investigationId=investigation_id, evidenceCallId=evidence_call_id)
+        # The API counts the query as the first result, so the first page needs 1 more, and the others start 1 later.
+        rows = Page(page.limit, page.offset + 1) if page.offset else Page(page.limit + 1, 0)
+        params = _params(rows, investigationId=investigation_id, evidenceCallId=evidence_call_id)
         evidence = _unwrap(await self._http.call(Endpoint.EVIDENCE, params=params)) or {}
         results = expect(evidence.get("response", []), list)
         if not page.offset and not results and evidence.get("request") is None:

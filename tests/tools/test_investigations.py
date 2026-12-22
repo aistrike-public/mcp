@@ -94,7 +94,7 @@ def test_get_evidence_returns_the_query_and_its_results() -> None:
             "investigationId": "inv",
             "evidenceCallId": "call",
             "limit": "2",
-            "offset": "4",
+            "offset": "5",  # The API counts the query as the first result.
         }
         data = {"display_name": "Related alerts", "request": {"q": 1}, "response": [{"n": 1}], "hasMore": True}
         return httpx.Response(200, json={"status": 200, "data": data})
@@ -107,6 +107,29 @@ def test_get_evidence_returns_the_query_and_its_results() -> None:
         "results": [{"n": 1}],
         "next_offset": 6,
     }
+
+
+@pytest.mark.parametrize("limit", [1, 2, 3])
+def test_get_evidence_pages_through_all_results(limit: int) -> None:
+    rows: list[dict[str, Any]] = [{"request": "query"}, *({"n": n} for n in range(5))]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        start, size = int(request.url.params["offset"]), int(request.url.params["limit"])
+        found = rows[start : start + size]
+        data = {
+            "request": next((row["request"] for row in found if "request" in row), None),
+            "response": [row for row in found if "request" not in row],
+            "hasMore": len(found) >= size,
+        }
+        return httpx.Response(200, json={"status": 200, "data": data})
+
+    pages = [output(call(handler, "get_evidence", **EVIDENCE_IDS, limit=limit))]
+    while (offset := pages[-1]["next_offset"]) is not None:
+        pages.append(output(call(handler, "get_evidence", **EVIDENCE_IDS, limit=limit, offset=offset)))
+
+    assert pages[0]["request"] == "query"
+    assert len(pages[0]["results"]) == limit
+    assert [result for page in pages for result in page["results"]] == rows[1:]
 
 
 def test_get_evidence_reports_missing_evidence() -> None:
